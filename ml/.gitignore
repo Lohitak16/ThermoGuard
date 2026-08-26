@@ -1,0 +1,22 @@
+# Python virtual environment
+venv/
+
+# Environment variables and API keys
+.env
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Machine learning model files
+ml/models/
+
+# VS Code settings
+.vscode/
+
+# Temporary files
+*.tmp
+*.log
