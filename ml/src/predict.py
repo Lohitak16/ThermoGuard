@@ -4,7 +4,7 @@ import pandas as pd
 
 
 # ============================================================
-# ThermoGuard AI - Prediction Module
+# ThermoGuard AI - Production Prediction Module
 # ============================================================
 
 # ------------------------------------------------------------
@@ -31,17 +31,34 @@ FEATURE_PATH = os.path.join(
 
 
 # ------------------------------------------------------------
-# Load trained model
+# Required features
+# ------------------------------------------------------------
+
+REQUIRED_FEATURES = [
+    "bright_ti4",
+    "bright_ti5",
+    "thermal_difference",
+    "frp",
+    "confidence_score",
+    "hour",
+    "is_night",
+    "persistence_days",
+    "detection_count"
+]
+
+
+# ------------------------------------------------------------
+# Load model
 # ------------------------------------------------------------
 
 if not os.path.exists(MODEL_PATH):
     raise FileNotFoundError(
-        f"Model not found at: {MODEL_PATH}"
+        f"Model not found: {MODEL_PATH}"
     )
 
 if not os.path.exists(FEATURE_PATH):
     raise FileNotFoundError(
-        f"Feature list not found at: {FEATURE_PATH}"
+        f"Feature list not found: {FEATURE_PATH}"
     )
 
 
@@ -49,10 +66,15 @@ model = joblib.load(MODEL_PATH)
 
 
 # ------------------------------------------------------------
-# Load feature columns
+# Load feature order
 # ------------------------------------------------------------
 
-with open(FEATURE_PATH, "r", encoding="utf-8") as file:
+with open(
+    FEATURE_PATH,
+    "r",
+    encoding="utf-8"
+) as file:
+
     FEATURE_COLUMNS = [
         line.strip()
         for line in file
@@ -61,13 +83,95 @@ with open(FEATURE_PATH, "r", encoding="utf-8") as file:
 
 
 # ------------------------------------------------------------
-# Prediction function
+# Verify feature configuration
 # ------------------------------------------------------------
+
+if FEATURE_COLUMNS != REQUIRED_FEATURES:
+
+    raise ValueError(
+        "Feature configuration mismatch.\n"
+        f"Expected: {REQUIRED_FEATURES}\n"
+        f"Found: {FEATURE_COLUMNS}"
+    )
+
+
+# ============================================================
+# Validation
+# ============================================================
+
+def validate_input(data):
+    """
+    Validate input data before sending it to the ML model.
+    """
+
+    # --------------------------------------------------------
+    # Check input type
+    # --------------------------------------------------------
+
+    if not isinstance(data, dict):
+
+        raise ValueError(
+            "Input must be a dictionary."
+        )
+
+
+    # --------------------------------------------------------
+    # Check missing features
+    # --------------------------------------------------------
+
+    missing_features = [
+        feature
+        for feature in FEATURE_COLUMNS
+        if feature not in data
+    ]
+
+    if missing_features:
+
+        raise ValueError(
+            f"Missing required features: "
+            f"{missing_features}"
+        )
+
+
+    # --------------------------------------------------------
+    # Check numeric values
+    # --------------------------------------------------------
+
+    for feature in FEATURE_COLUMNS:
+
+        value = data[feature]
+
+        if value is None:
+
+            raise ValueError(
+                f"Feature '{feature}' cannot be None."
+            )
+
+        try:
+
+            numeric_value = float(value)
+
+        except (TypeError, ValueError):
+
+            raise ValueError(
+                f"Feature '{feature}' must be numeric. "
+                f"Received: {value}"
+            )
+
+        if pd.isna(numeric_value):
+
+            raise ValueError(
+                f"Feature '{feature}' cannot be NaN."
+            )
+
+
+# ============================================================
+# Prediction function
+# ============================================================
 
 def predict_industrial_risk(data):
     """
-    Predict the likelihood that a thermal event
-    is potentially industrial.
+    Generate a ThermoGuard industrial-risk prediction.
 
     Parameters
     ----------
@@ -77,70 +181,89 @@ def predict_industrial_risk(data):
     Returns
     -------
     dict
-        Prediction label, industrial likelihood
-        and risk level.
+        Backend-friendly prediction response.
     """
 
     # --------------------------------------------------------
-    # Convert input into DataFrame
+    # Validate input
     # --------------------------------------------------------
 
-    input_df = pd.DataFrame([data])
+    validate_input(data)
 
 
     # --------------------------------------------------------
-    # Check for missing features
+    # Create DataFrame
     # --------------------------------------------------------
 
-    missing_features = [
-        feature
-        for feature in FEATURE_COLUMNS
-        if feature not in input_df.columns
+    input_df = pd.DataFrame(
+        [data]
+    )
+
+
+    # --------------------------------------------------------
+    # Ensure correct feature order
+    # --------------------------------------------------------
+
+    input_df = input_df[
+        FEATURE_COLUMNS
     ]
 
-    if missing_features:
-        raise ValueError(
-            f"Missing required features: {missing_features}"
-        )
-
 
     # --------------------------------------------------------
-    # Keep exactly the same feature order used during training
+    # Convert values to numeric
     # --------------------------------------------------------
 
-    input_df = input_df[FEATURE_COLUMNS]
+    input_df = input_df.astype(float)
 
 
     # --------------------------------------------------------
     # Generate prediction
     # --------------------------------------------------------
 
-    prediction = model.predict(input_df)[0]
+    prediction = model.predict(
+        input_df
+    )[0]
 
 
     # --------------------------------------------------------
-    # Generate model likelihood score
+    # Generate industrial likelihood
     # --------------------------------------------------------
 
-    probabilities = model.predict_proba(input_df)[0]
+    probabilities = model.predict_proba(
+        input_df
+    )[0]
 
-    class_index = list(model.classes_).index(1)
 
-    industrial_likelihood = probabilities[class_index]
+    # Find probability associated with class 1
+
+    class_index = list(
+        model.classes_
+    ).index(1)
+
+    industrial_likelihood = float(
+        probabilities[class_index]
+    )
 
 
     # --------------------------------------------------------
-    # Convert prediction into human-readable label
+    # Human-readable prediction
     # --------------------------------------------------------
 
     if prediction == 1:
-        prediction_label = "Potential Industrial"
+
+        prediction_label = (
+            "Potential Industrial"
+        )
+
     else:
-        prediction_label = "Transient/Other"
+
+        prediction_label = (
+            "Transient/Other"
+        )
 
 
     # --------------------------------------------------------
-    # Determine risk level
+    # Risk classification
     # --------------------------------------------------------
 
     if industrial_likelihood >= 0.75:
@@ -157,13 +280,13 @@ def predict_industrial_risk(data):
 
 
     # --------------------------------------------------------
-    # Return backend-friendly result
+    # Backend-friendly response
     # --------------------------------------------------------
 
     return {
         "prediction": prediction_label,
         "industrial_likelihood": round(
-            float(industrial_likelihood),
+            industrial_likelihood,
             4
         ),
         "risk_level": risk_level
@@ -171,13 +294,14 @@ def predict_industrial_risk(data):
 
 
 # ============================================================
-# Local test
+# Local testing
 # ============================================================
 
 if __name__ == "__main__":
 
+    # --------------------------------------------------------
     # Example thermal event
-    # These values are only for testing the predictor.
+    # --------------------------------------------------------
 
     test_data = {
 
@@ -201,27 +325,44 @@ if __name__ == "__main__":
     }
 
 
+    # --------------------------------------------------------
     # Run prediction
+    # --------------------------------------------------------
 
-    result = predict_industrial_risk(test_data)
+    try:
+
+        result = predict_industrial_risk(
+            test_data
+        )
 
 
-    # Display result
+        print(
+            "ThermoGuard Prediction"
+        )
 
-    print("ThermoGuard Prediction")
-    print("----------------------")
+        print(
+            "----------------------"
+        )
 
-    print(
-        "Prediction:",
-        result["prediction"]
-    )
+        print(
+            "Prediction:",
+            result["prediction"]
+        )
 
-    print(
-        "Industrial likelihood:",
-        f"{result['industrial_likelihood']:.2%}"
-    )
+        print(
+            "Industrial likelihood:",
+            f"{result['industrial_likelihood']:.2%}"
+        )
 
-    print(
-        "Risk level:",
-        result["risk_level"]
-    )
+        print(
+            "Risk level:",
+            result["risk_level"]
+        )
+
+
+    except ValueError as error:
+
+        print(
+            "Input validation error:",
+            error
+        )
