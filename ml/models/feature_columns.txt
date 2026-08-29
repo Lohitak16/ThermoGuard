@@ -1,0 +1,9 @@
+bright_ti4
+bright_ti5
+thermal_difference
+frp
+confidence_score
+hour
+is_night
+persistence_days
+detection_count
