@@ -1,0 +1,2 @@
+event_id,latitude,longitude,first_detected,last_detected,detection_count,active_days,duration_days,persistence_ratio,persistence_score,persistence_status,mean_frp,max_frp,mean_confidence,satellites,cluster_id
+EVENT_00001,19.99819,74.01125,2026-08-26,2026-08-26,1,1,1,1.0,3.333333333333333,NON_PERSISTENT,3.21,3.21,,N20,2189
